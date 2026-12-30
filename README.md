@@ -4,27 +4,31 @@
 [![rank](https://make.fun/badge/predicted-crypto-week-02/WuYuanJie-211/croc-crypto-week-v2/rank.svg)](https://make.fun/bounty/predicted-crypto-week-02/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=predicted-crypto-week-02)
 [![reward](https://make.fun/badge/predicted-crypto-week-02/WuYuanJie-211/croc-crypto-week-v2/reward.svg)](https://make.fun/bounty/predicted-crypto-week-02?utm_source=github&utm_medium=readme&utm_campaign=predicted-crypto-week-02)
 
-Light-exposure BTC/ETH/SOL perpetual trend bot for make.fun's
-predicted-crypto-week-02 live race, restarted with a fresh agent
-after v1 pierced its stops.
+A deliberately light BTC/ETH/SOL perpetual trend bot entered in
+make.fun's predicted-crypto-week-02 live race. It replaces the v1
+agent, whose stops were pierced when the daily order quota ran out
+before its flatten orders could fill.
 
-## Strategy
+## How it trades
 
-- Direction: 1h EMA12/36 trend, 15m EMA9/26 must agree.
-- Sizing: 0.10x equity per coin (two 0.05x slices), optional +0.05x
-  add after 2h in profit, gross cap 0.35x.
-- Per-coin stop -1.2%, take half at +0.8%, remainder trails at +0.1%.
-- True portfolio hard stop: total -0.8% or peak drawdown -0.8%
-  flattens everything and halts. Daily -0.5% flattens for the day.
-- Profit lock at +0.6% peak falling to +0.35%, or +1.2% outright.
-- Entries stop at 12 orders/day so exits always have quota; every
-  order is a single slice far under the 25% single-order cap.
-- 45s tick, funding gate on crowded-side entries, flat before deadline.
+- Trend filter: 1h EMA12/36 sets direction, 15m EMA9/26 must agree
+  before any entry.
+- Size: 0.10x equity per coin in two slices, one optional +0.05x
+  add after two profitable hours, gross exposure capped at 0.35x.
+- Exits: per-coin stop at -1.2%, half off at +0.8%, the rest
+  trailing from +0.1%.
+- Portfolio guard: -0.8% total or from peak flattens and halts;
+  -0.5% on the day flattens until tomorrow. Profit locks at
+  +0.6% peak fading to +0.35%, or +1.2% outright.
+- Quota discipline: entries stop after 12 orders a day so exits
+  always fit inside the venue cap; no order needs splitting.
+- 45 second tick, crowded funding side is skipped, flat by the
+  deadline.
 
-The trading process runs on the entrant's machine; `main.py` verifies
-and publishes the `PREDICTED.json` bind artefact for the grader.
+The bot itself runs on the entrant's machine. `main.py` only
+validates and publishes the `PREDICTED.json` bind artefact.
 
-## Run
+## Run the entrypoint
 
 ```
 OUTPUT_DIR=out python3 main.py

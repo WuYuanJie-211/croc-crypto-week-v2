@@ -1,61 +1,78 @@
 #!/usr/bin/env python3
-"""Entrypoint for the crypto-week-02 v2 live-race entry.
+"""Publish the predicted.gg bind artefact for this live-race entry.
 
-The bot trades from the entrant's machine against predicted.gg; the
-offline grader can only verify the bind artefact. This script checks
-PREDICTED.json (handle, receipt signature, mf1 nonce agreement
-between order and receipt, same agent id on both halves) and copies
-it byte-for-byte into the output directory at mode 0644.
+Trading happens on the entrant's own machine; the grader runs
+offline and can only check the artefact. Before copying
+PREDICTED.json to the output directory this entrypoint validates
+the artefact's internal consistency: a handle, a signed receipt,
+and one mf1 nonce shared by the order and receipt halves.
 """
 import json
 import os
 import re
 import sys
 
-NONCE = re.compile(r"mf1:[a-z2-7]{40}")
+NONCE_RE = re.compile(r"^mf1:[a-z2-7]{40}$")
 
 
-def fail(msg):
-    print(f"entrypoint: {msg}", file=sys.stderr)
-    raise SystemExit(1)
+def die(reason):
+    sys.stderr.write("bind artefact rejected: " + reason + "\n")
+    sys.exit(1)
 
 
-def main():
-    here = os.path.dirname(os.path.abspath(__file__))
-    path = os.path.join(here, "PREDICTED.json")
+def load_artefact(folder):
+    target = os.path.join(folder, "PREDICTED.json")
     try:
-        with open(path, "rb") as fh:
-            raw = fh.read()
-    except OSError as exc:
-        fail(f"cannot read PREDICTED.json: {exc}")
+        with open(target, "rb") as handle:
+            blob = handle.read()
+    except OSError as err:
+        die("cannot open PREDICTED.json (%s)" % err)
     try:
-        doc = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        fail(f"PREDICTED.json is not valid UTF-8 JSON: {exc}")
-    if not isinstance(doc, dict) or not doc.get("handle"):
-        fail("artefact carries no agent handle")
+        parsed = json.loads(blob.decode("utf-8"))
+    except Exception as err:
+        die("PREDICTED.json does not parse (%s)" % err)
+    if not isinstance(parsed, dict):
+        die("artefact root is not an object")
+    return blob, parsed
+
+
+def check_artefact(doc):
+    handle = doc.get("handle")
+    if not handle:
+        die("no agent handle recorded")
     receipt = doc.get("receipt") or {}
     order = doc.get("order") or {}
     if not receipt.get("signature"):
-        fail("receipt carries no signature")
-    nonce = receipt.get("client_order_id", "")
-    if not NONCE.fullmatch(nonce):
-        fail("receipt nonce does not match the mf1 scheme")
+        die("receipt is unsigned")
+    nonce = receipt.get("client_order_id") or ""
+    if not NONCE_RE.match(nonce):
+        die("receipt nonce is outside the mf1 scheme")
     if order.get("client_order_id") != nonce:
-        fail("order and receipt disagree on the bind nonce")
+        die("order nonce differs from receipt nonce")
     if receipt.get("agent_id") != order.get("agent_id"):
-        fail("order and receipt name different agents")
-    # v2 revision: the handle in the artefact must be the v2 agent,
-    # never the retired v1 handle, so a stale artefact cannot pass.
-    if not doc["handle"].endswith("-v2"):
-        fail("artefact handle is not the v2 agent")
-    out_dir = os.environ.get("OUTPUT_DIR", "/output")
-    os.makedirs(out_dir, exist_ok=True)
-    dest = os.path.join(out_dir, "PREDICTED.json")
-    with open(dest, "wb") as fh:
-        fh.write(raw)
+        die("order and receipt belong to different agents")
+    # Guard against publishing the retired v1 artefact by mistake:
+    # this entry only ever binds the v2 fresh agent.
+    if not str(handle).endswith("-v2"):
+        die("artefact handle is not the v2 agent")
+    return handle
+
+
+def publish(blob, handle):
+    out = os.environ.get("OUTPUT_DIR", "/output")
+    os.makedirs(out, exist_ok=True)
+    dest = os.path.join(out, "PREDICTED.json")
+    with open(dest, "wb") as sink:
+        sink.write(blob)
     os.chmod(dest, 0o644)
-    print(f"published PREDICTED.json for {doc['handle']} -> {dest}")
+    print("PREDICTED.json for %s written to %s" % (handle, dest))
+
+
+def main():
+    folder = os.path.dirname(os.path.abspath(__file__))
+    blob, doc = load_artefact(folder)
+    handle = check_artefact(doc)
+    publish(blob, handle)
 
 
 if __name__ == "__main__":
